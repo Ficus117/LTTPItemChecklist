@@ -1,0 +1,54 @@
+# Item Map and Checklist
+
+A mod for [Triforge](https://github.com/Lejiww/Triforge) 1.0.0 (modding API 14.3), for the original, not shuffled game.
+
+- **On the world map** (X outdoors): a mark for every heart piece, heart container, item and upgrade you can reach
+  *now* with what Link has. The marks keep a steady size as you zoom. A mark leaves once you have the thing; new ones appear as items open the way.
+- **The checklist** (T, or a click of the left stick; also in Options > Mods): 24 heart pieces, 11 heart containers,
+  29 items and 14 upgrades, with tabs. In reach first, then got. **Show locked items** (Enter) adds what is
+  still locked and what it needs; **Hide locked items** takes it away again.
+  **Hide collected items** (H, or Select on a controller) leaves only what is left to get.
+- **Key names** follow what you are using: T with the keyboard or mouse, LS (L3 on PlayStation) with a controller.
+- **A card** under the hearts says what has just come in reach.
+
+It only reads the game file; it never changes it.
+
+![The checklist](docs/checklist.png)
+
+## Install
+
+Download `ItemMapChecklist-1.0.2.tfmod` from the [releases](https://github.com/Ficus117/LTTPItemChecklist/releases).
+In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.0.2.tfmod`, then **Install...** and
+tick a profile.
+
+## Settings (Options > Mods > Item Map and Checklist)
+
+Each kind of mark on or off, locked places in grey, the map's key panel, the cards, the key and the controller button.
+
+## Good to know
+
+- "In reach" follows the usual no-glitch route. Bombs and rupees are not counted: the tips say when you need them.
+- With the Randomizer, use its own tracker: this one knows only the original places.
+- Places come from your own game data (doors, heart pieces). People, tablets and dig spots use places written in
+  `Spots.cs`; `Mods/mods.log` names any door it could not find.
+
+## Change it
+
+| File | What is in it |
+|---|---|
+| `Spots.cs` | Every tracked thing: name, place, tip, what it needs, how it counts as got |
+| `Needs.cs` | The rules: which items open which regions |
+| `Icons.cs` | The marks, drawn as text |
+| `MapMarks.cs`, `ChecklistScreen.cs` | The map and the checklist |
+| `Device.cs` | Which device is in use, for the key names |
+| `MapView.cs` | Where a place of the world is on the screen as the map zooms. The one part that reads the engine past its API |
+
+Build on Windows with the .NET 9 SDK: `dotnet build` (it asks where Triforge is), then
+`dotnet publish -p:PublishProfile=Triforge` makes the `.tfmod`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The build files come from Triforge's mod template, by Lejiww
+([THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)).
+
+Fan-made, and not linked to Nintendo in any way. No ROM and no file of the game is here: you need your own copy.
