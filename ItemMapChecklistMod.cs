@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 0, 2);
+    public override Version Version => new(1, 1, 0);
     public override string Author => "Ficus117";
     public override string Description => "Marks on the world map the heart pieces, heart containers, items and upgrades you can reach now, and ticks them off in a checklist.";
 
@@ -70,7 +70,7 @@ public sealed class ItemMapChecklistMod : Mod
         if (!_playing) return;
         if (Game.World.Here == null) return;    // the file is loading, or the title is back
 
-        bool held = _options.OpenHeld;
+        bool held = _options.Open.Held;
         bool open = held && !_held && (Game.World.IsPlaying || Game.World.Map.IsOpen);
         _held = held;
 
@@ -161,6 +161,8 @@ public sealed class ItemMapChecklistMod : Mod
         p.Text(opens, box.X + 18 * s + p.Key(key, box.X + 12 * s, y), y, UiTheme.Dim, UiTextSize.Small);
     }
 
+    private const string More = " With the Keybind Manager mod, any key or button.";
+
     private ModMenu Settings()
     {
         Action<bool> Then(Action<bool> set) => v => { set(v); _redraw = true; _wait = 0; };
@@ -176,8 +178,9 @@ public sealed class ItemMapChecklistMod : Mod
             .Choice("Locked items", new[] { (false, "Hidden"), (true, "Shown") }, () => _options.ShowLocked, v => _options.ShowLocked = v, "Shown: lists what you cannot reach yet and what it needs. It gives places away.")
             .Choice("Collected items", new[] { (true, "Hidden"), (false, "Shown") }, () => _options.HideGot, v => _options.HideGot = v, "Hidden: the checklist keeps only what is left to get.")
             .Toggle("Tell me what comes in reach", () => _options.Cards, v => _options.Cards = v, "A card under the hearts when something new can be got.")
-            .Choice("Key to open it", Options.KeyChoices, () => _options.Key, v => _options.Key = v, "Opens the checklist while you play or look at the map.")
-            .Choice("Controller button to open it", Options.PadChoices, () => _options.Pad, v => _options.Pad = v)
-            .Choice("Key to hide collected items", Options.HideKeyChoices, () => _options.HideKey, v => _options.HideKey = v, "In the checklist. On a controller it is Select.");
+            .Choice("Key to open it", Options.KeyChoices(_options.Open.KeyName, "T", "L", "K", "J"), () => Options.Clean(_options.Open.KeyName), v => _options.SetKey("key.open", v), "Opens the checklist while you play or look at the map." + More)
+            .Choice("Controller button to open it", Options.PadChoices(_options.Open.PadName, ("L3", "Left stick click")), () => Options.Clean(_options.Open.PadName), v => _options.SetKey("pad.open", v), More.Trim())
+            .Choice("Key to hide collected items", Options.KeyChoices(_options.Hide.KeyName, "H", "G", "N"), () => Options.Clean(_options.Hide.KeyName), v => _options.SetKey("key.hide", v), "In the checklist." + More)
+            .Choice("Controller button to hide them", Options.PadChoices(_options.Hide.PadName, ("Back", "Select")), () => Options.Clean(_options.Hide.PadName), v => _options.SetKey("pad.hide", v), "In the checklist." + More);
     }
 }

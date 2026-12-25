@@ -75,7 +75,7 @@ internal static class Device
     public static string OpenKey(Options options) => Kind switch
     {
         DeviceKind.Touch => null,
-        DeviceKind.Keyboard => options.Key == Keys.None ? null : options.Key.ToString(),
-        _ => options.Pad == "" ? null : Kind == DeviceKind.PlayStation ? "L3" : "LS",
+        DeviceKind.Keyboard => Names.Key(options.Open.KeyName),
+        _ => Names.Pad(options.Open.PadName),
     };
 }

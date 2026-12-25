@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Triforge.Api;
 using Triforge.Presentation.Ui;
 using Buttons = Triforge.Api.Buttons;
@@ -59,14 +58,14 @@ internal sealed class ChecklistScreen(Tracker tracker, Options options) : ModHdS
     public override void Update(UiInput input)
     {
         Device.Poll();
-        bool key = options.OpenHeld;
+        bool key = options.Open.Held;
         if (input.Back || key && _keyUp) { Close(); return; }
         if (!key) _keyUp = true;    // the press that opened it is over: the next one closes it
         if (input.PrevTab || input.Left) Tab(_tab - 1);
         if (input.NextTab || input.Right) Tab(_tab + 1);
         if (input.Confirm && !input.Click) SwitchLocked();
-        bool hide = options.HideKey != Keys.None && input.Keyboard.IsKeyDown(options.HideKey);
-        if (hide && !_hideHeld || input.Select && Device.Kind != DeviceKind.Keyboard) SwitchGot();
+        bool hide = options.Hide.Held;
+        if (hide && !_hideHeld || input.Select && Device.Kind == DeviceKind.Touch) SwitchGot();    // (Select of the buttons on a touch screen)
         _hideHeld = hide;
 
         int page = Math.Max(1, (int)(_list.Height / _rowHeight) - 1), before = _row;
@@ -146,12 +145,14 @@ internal sealed class ChecklistScreen(Tracker tracker, Options options) : ModHdS
         return box;
     }
 
-    // the help of the key that hides what is collected: the key, or Select as the device in use names it; its width
+    // the help of the key that hides what is collected, as the device in use names it; its width
     private float HideHint(UiPainter p, float x, float y)
     {
         float s = p.S, x0 = x;
-        if (Device.Kind != DeviceKind.Keyboard) x += p.GameButton(Buttons.Select, x, y + p.LineHeight(UiTextSize.Small) / 2);
-        else if (options.HideKey != Keys.None) x += p.Key(options.HideKey.ToString(), x, y);
+        bool pad = Device.IsController;
+        var button = Device.Kind == DeviceKind.Touch ? Buttons.Select : pad ? Names.Console(options.Hide.PadName) : Buttons.None;
+        if (button != Buttons.None) x += p.GameButton(button, x, y + p.LineHeight(UiTextSize.Small) / 2);
+        else if ((pad ? Names.Pad(options.Hide.PadName) : Names.Key(options.Hide.KeyName)) is { } name) x += p.Key(name, x, y);
         else return 0;
         x += 6 * s;
         return x + p.Text(GotLabel, x, y, UiTheme.Dim, UiTextSize.Small) + 20 * s - x0;
