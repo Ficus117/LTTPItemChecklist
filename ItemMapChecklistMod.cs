@@ -15,7 +15,24 @@ public sealed class ItemMapChecklistMod : Mod
     public override string Name => "Item Map and Checklist";
     public override Version Version => new(1, 1, 1);
     public override string Author => "Ficus117";
-    public override string Description => "Marks on the world map the heart pieces, heart containers, items and upgrades you can reach now, and ticks them off in a checklist.";
+    public override string Description =>
+        "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +
+        "\n" +
+        "ON THE MAP\n" +
+        "- Marks in both worlds for what you can get with what Link has. A mark leaves once you have the thing, and new ones appear as your items open the way.\n" +
+        "- A small key at the corner counts what is in reach.\n" +
+        "- What you cannot reach yet stays hidden, so nothing is given away. You can show it in grey if you want the help.\n" +
+        "\n" +
+        "IN THE CHECKLIST (T, or a click of the left stick)\n" +
+        "- 24 heart pieces, 11 heart containers, 29 items and 14 upgrades, each with its place, and a tip for many of them.\n" +
+        "- Show locked items to see what each one still needs. Hide collected items to see only what is left.\n" +
+        "\n" +
+        "A card also tells you when something new comes in reach. Each kind of mark, the cards and the keys can be changed in Options > Mods.\n" +
+        "\n" +
+        "GOOD TO KNOW\n" +
+        "- For the original game. With the Randomizer, use its own tracker: this mod only knows the original places.\n" +
+        "- \"In reach\" follows the usual route without glitches. It does not check that you have the bombs or rupees a place asks for.\n" +
+        "- It only reads your game file and never changes your progress.";
 
     private static readonly (Kind Kind, string Name)[] kKinds =
     {
