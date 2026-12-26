@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 0);
+    public override Version Version => new(1, 1, 1);
     public override string Author => "Ficus117";
     public override string Description => "Marks on the world map the heart pieces, heart containers, items and upgrades you can reach now, and ticks them off in a checklist.";
 
@@ -41,7 +41,10 @@ public sealed class ItemMapChecklistMod : Mod
         Game.Events.Game.StateLoaded.Subscribe(_ => Start());
         Game.Events.Game.Reset.Subscribe(_ => Stop());
         Game.Events.Frame.Ended.Subscribe(_ => Frame());
-        Game.Ui.Hud.Add(DrawMap);
+        // The marks belong to places of the map: the player's own HUD (Options > Video > Move the HUD) must not take them along.
+        // The key to them is a part of its own, which can be moved.
+        Game.Ui.Hud.AddFixed(DrawMarks);
+        Game.Ui.Hud.Add("ItemMapChecklist.Legend", "Item map: key to the marks", DrawLegend);
         context.AddMenu("Open the checklist", () => new ChecklistScreen(_tracker, _options));
         context.AddMenu("Settings", Settings);
     }
@@ -127,12 +130,11 @@ public sealed class ItemMapChecklistMod : Mod
                 string.Join(", ", kKinds.Where(k => fresh.Any(f => f.Kind == k.Kind)).Select(k => $"{k.Name.ToLowerInvariant()} {fresh.Count(f => f.Kind == k.Kind)}")));
     }
 
-    private void DrawMap(UiPainter p)
+    private void DrawMarks(UiPainter p)
     {
         if (!_playing) return;
         Device.Poll();
         if (!_marks.Draw(p)) _redraw = true;
-        DrawLegend(p);
     }
 
     // The map's key: what each mark is, and how many are in reach in the world shown.
