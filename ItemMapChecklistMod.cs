@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 3);
+    public override Version Version => new(1, 1, 4);
     public override string Author => "Ficus117";
     public override string Description =>
         "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +
@@ -129,10 +129,11 @@ public sealed class ItemMapChecklistMod : Mod
     private void ShowMarks()
     {
         Array.Clear(_legend);
+        // (a seed's file: every place has its chest until all that was there is taken, grey as long as none of it is in reach)
         if (_tracker.Doors is { } doors)
         {
             foreach (var door in doors) _legend[door.Dark ? 1 : 0, (int)Kind.Item] += door.Count(State.InReach);
-            _marks.Show(_options.MapMarks ? doors.Where(d => d.Count(State.InReach) > 0 || _options.MapLocked && d.Count(State.Locked) > 0) : Array.Empty<SeedDoor>());
+            _marks.Show(_options.MapMarks ? doors.Where(d => d.Places.Count > d.Count(State.Got)) : Array.Empty<SeedDoor>());
             return;
         }
         var marks = new List<(Spot, bool)>();
@@ -140,7 +141,7 @@ public sealed class ItemMapChecklistMod : Mod
         {
             var spot = Spots.All[i];
             var state = _tracker[i];
-            if (!_options.MapMarks || !_tracker.IsShuffled && !_options.Marks(spot.Kind) || state == State.Got || state == State.Locked && !_options.MapLocked) continue;
+            if (!_options.MapMarks || !_tracker.IsShuffled && !_options.Marks(spot.Kind) || state == State.Got || state == State.Locked && !_options.MapLocked && !_tracker.IsShuffled) continue;
             marks.Add((spot, state == State.Locked));
             if (state == State.InReach) _legend[spot.Place.Dark ? 1 : 0, (int)(_tracker.IsShuffled ? Kind.Item : spot.Kind)]++;
         }
@@ -207,7 +208,7 @@ public sealed class ItemMapChecklistMod : Mod
         foreach (var (kind, name) in kKinds)
             menu.Toggle(name, () => _options.Marks(kind), Then(v => _options.Marks(kind, v)), enabled: () => _options.MapMarks);
         return menu
-            .Toggle("Locked ones too, in grey", () => _options.MapLocked, Then(v => _options.MapLocked = v), "Also marks what you cannot reach yet. It gives places away.", () => _options.MapMarks)
+            .Toggle("Locked ones too, in grey", () => _options.MapLocked, Then(v => _options.MapLocked = v), "Also marks what you cannot reach yet. It gives places away. With a seed of the Randomizer they always show.", () => _options.MapMarks)
             .Toggle("Key to the marks", () => _options.Legend, v => _options.Legend = v, "The small panel at the map's corner.", () => _options.MapMarks)
             .Header("Checklist")
             .Choice("Locked items", new[] { (false, "Hidden"), (true, "Shown") }, () => _options.ShowLocked, v => _options.ShowLocked = v, "Shown: lists what you cannot reach yet and what it needs. It gives places away.")

@@ -50,14 +50,14 @@ internal sealed class MapMarks
         }
     }
 
-    /// <summary>Puts the Randomizer's doors in place of the marks shown: a chest each, with how many places are in reach behind it.</summary>
+    /// <summary>Puts the Randomizer's doors in place of the marks shown: a chest each.</summary>
     public void Show(IEnumerable<SeedDoor> doors)
     {
         Clear();
         _painted = !_view.Works;
         var map = Game.World.Map;
         int scale = map.Scale, half = Icons.Size / 2, last = World / scale - Icons.Size;
-        foreach (var door in doors)
+        foreach (var door in doors.OrderBy(d => d.Count(State.InReach) > 0))
         {
             _doors.Add(door);
             if (!_painted) continue;
@@ -67,36 +67,17 @@ internal sealed class MapMarks
         }
     }
 
-    // The doors as chests: those that would lie over one another are one, with the places of all. As the map comes nearer
-    // they part. The first of them (the one with the most places) keeps its place, so that they don't slide about.
+    // The doors as chests, one each: grey while nothing left there is in reach, those under the others.
     private void DrawDoors(UiPainter p, Func<float, float, Vector2?> place, int pixel, Rectangle? within)
     {
         bool dark = Game.World.Map.IsDarkWorld;
         int size = pixel * Icons.Size;
-        var groups = new List<(Vector2 At, int Reach)>();
-        foreach (var door in _doors.Where(d => d.Dark == dark).OrderBy(d => d.Count(State.InReach) == 0))
+        foreach (var door in _doors.Where(d => d.Dark == dark).OrderBy(d => d.Count(State.InReach) > 0))
         {
             if (place(door.X, door.Y) is not { } at) continue;
-            int reach = door.Count(State.InReach), near = groups.FindIndex(g => Math.Abs(g.At.X - at.X) < size * 1.15f && Math.Abs(g.At.Y - at.Y) < size * 1.15f);
-            if (near < 0) groups.Add((at, reach));
-            else groups[near] = (groups[near].At, groups[near].Reach + reach);
-        }
-        for (int i = groups.Count - 1; i >= 0; i--)    // (the most important last, over the others)
-        {
-            var (at, reach) = groups[i];
             var box = new Rectangle((int)MathF.Round(at.X - size / 2f), (int)MathF.Round(at.Y - size / 2f), size, size);
             if (within is { } view && !box.Intersects(view)) continue;
-            p.Pixels(Icons.Size, Icons.Size, Icons.Pixels(Kind.Item, reach == 0), box);
-            if (reach < 2) continue;
-            // how many, on the chest's lower corner
-            string count = reach.ToString();
-            var letters = within != null ? UiTextSize.Large : UiTextSize.Small;    // (the whole screen's map is written smaller than the panel)
-            float line = p.LineHeight(letters), wide = p.Measure(count, letters).X + 6 * p.S;
-            var tag = new Rectangle((int)(box.Right - size * 0.3f), (int)(box.Bottom - line * 0.75f), (int)wide, (int)(line * 0.95f));
-            // (at the world's right edge: the other corner, or the number would be cut)
-            if (tag.Right > (within?.Right ?? place(World, 0)?.X ?? float.MaxValue)) tag.X = (int)(box.X + size * 0.3f) - tag.Width;
-            p.Fill(tag, new Color(20, 14, 8) * 0.9f);
-            p.TextCentered(count, tag.Center.X, tag.Y + (tag.Height - line) / 2, UiTheme.GoldLight, letters);
+            p.Pixels(Icons.Size, Icons.Size, Icons.Pixels(Kind.Item, door.Count(State.InReach) == 0), box);
         }
     }
 

@@ -20,9 +20,9 @@ It only reads the game file; it never changes it.
 
 ## Install
 
-**[Download ItemMapChecklist-1.1.3.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.3.tfmod)**
+**[Download ItemMapChecklist-1.1.4.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.4.tfmod)**
 
-In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.3.tfmod`, then **Install...** and
+In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.4.tfmod`, then **Install...** and
 tick a profile.
 
 ## Settings (Options > Mods > Item Map and Checklist)
@@ -33,9 +33,8 @@ Each kind of mark on or off, locked places in grey, the map's key panel, the car
 ## Good to know
 
 - "In reach" follows the usual no-glitch route. Bombs and rupees are not counted: the tips say when you need them.
-- With a seed of the Randomizer, every mark is a chest, and all the places of its tracker are followed. Chests that would
-  lie over one another are one, with how many places are in reach there; they part as the map comes nearer. A place is
-  done when it is opened, whatever it held. With its tracker turned off, the original game's 78 places are followed.
+- With a seed of the Randomizer, every mark is a chest, and all the places of its tracker are followed. There is a chest at
+  each position, grey while nothing there is in reach; it leaves when everything there is taken, whatever it was. With its tracker turned off, the original game's 78 places are followed.
 - Places come from your own game data (doors, heart pieces). People, tablets and dig spots use places written in
   `Spots.cs`; `Mods/mods.log` names any door it could not find.
 
