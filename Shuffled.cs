@@ -14,8 +14,8 @@ internal sealed record SeedDoor(string Name, bool Dark, int X, int Y, IReadOnlyL
 /// <summary>
 /// A game file started with a seed of the Randomizer: the items are elsewhere, so a place is done when it was opened,
 /// whatever was in it. Which places there are, behind which door, and what can be reached is the Randomizer's own tracker's
-/// work, read from it by name. Should a later version move that, the places taken (kept with the game file) still tell for the
-/// original game's 78.
+/// work, read from it by name. With that tracker off this one is off too, unless the player wants it all the same. Should a
+/// later version move things, the places taken (kept with the game file) still tell for the original game's 78.
 /// </summary>
 internal sealed class Shuffled
 {
@@ -24,28 +24,46 @@ internal sealed class Shuffled
     private Mod _randomizer;
     private bool _looked, _blind;
     private object _tracker, _answers, _squares;
-    private PropertyInfo _tracks, _squaresNow, _sight, _taken, _name, _dark, _x, _y, _places;
+    private PropertyInfo _squaresNow, _sight, _taken, _name, _dark, _x, _y, _places;
     private MethodInfo _refresh, _ask, _reach;
     private int _count = -1;
 
     /// <summary>The game file being played is a shuffled one.</summary>
     public bool On { get; private set; }
 
+    /// <summary>Nothing to follow in it: the Randomizer's own tracker is off (and the player did not ask for this one all the same).</summary>
+    public bool Off { get; private set; }
+
+    /// <summary>Its places are still being worked out (the Randomizer does it beside the game), or it is <see cref="Off"/>: nothing to show.</summary>
+    public bool Silent => On && Doors == null && (Off || !_blind);
+
+    /// <summary>The Randomizer is among the mods in use.</summary>
+    public bool Installed
+    {
+        get
+        {
+            Look();
+            return _randomizer != null;
+        }
+    }
+
     /// <summary>The places taken in it.</summary>
     public HashSet<string> Taken { get; private set; } = new();
 
-    /// <summary>Every place of the seed, by door; null: the Randomizer's tracker is off, or cannot be read.</summary>
+    /// <summary>Every place of the seed, by door; null: <see cref="Silent"/>, or the tracker cannot be read.</summary>
     public IReadOnlyList<SeedDoor> Doors { get; private set; }
 
     /// <summary>Another game file is played.</summary>
-    public void Reset() => (On, Doors, _squares, _answers, _count) = (false, null, null, null, -1);
+    public void Reset() => (On, Off, Doors, _squares, _answers, _count) = (false, false, null, null, null, -1);
 
     /// <summary>Reads the Randomizer again.</summary>
-    public void Update()
+    /// <param name="always">Even with its own tracker off.</param>
+    public void Update(bool always)
     {
         Look();
         On = _randomizer?.Context?.FileData?.Has("Seed") == true;
-        if (!On)
+        Off = On && !always && !Tracks;
+        if (!On || Off)
         {
             Doors = null;
             _squares = null;
@@ -59,6 +77,16 @@ internal sealed class Shuffled
             _blind = true;
             Doors = null;
             Game.Log.Warning("ItemMapChecklist", "the Randomizer's tracker could not be read, the original game's places are followed: " + (ex.InnerException ?? ex).Message);
+        }
+    }
+
+    // Its option "Automatic tracker" (Comfort) is on. One that cannot be read counts as on.
+    private bool Tracks
+    {
+        get
+        {
+            try { return _randomizer.GetType().GetProperty("Tracks", kAny)?.GetValue(_randomizer) as bool? ?? true; }
+            catch (Exception) { return true; }
         }
     }
 
@@ -79,7 +107,7 @@ internal sealed class Shuffled
 
     private void ReadDoors()
     {
-        if (_tracks == null)
+        if (_squaresNow == null)
         {
             var mod = _randomizer.GetType();
             var tracker = Of(mod, "Tracker").PropertyType;
@@ -90,23 +118,16 @@ internal sealed class Shuffled
             _taken = Of(_sight.PropertyType, "Taken");
             var square = _squaresNow.PropertyType.GetGenericArguments()[0];
             (_name, _dark, _x, _y, _places) = (Of(square, "Name"), Of(square, "Dark"), Of(square, "X"), Of(square, "Y"), Of(square, "Places"));
-            _tracks = Of(mod, "Tracks");
         }
         _tracker = Of(_randomizer.GetType(), "Tracker").GetValue(_randomizer);
-        if (!(bool)_tracks.GetValue(_randomizer))    // the player (or a race's seed) turned it off
-        {
-            Doors = null;
-            _squares = null;
-            return;
-        }
         _refresh.Invoke(_tracker, null);
         if (_squaresNow.GetValue(_tracker) is not IList squares) return;
-        var answers = _ask.Invoke(_tracker, null);    // (worked out on another thread: null until then, the last ones stand)
+        var answers = _ask.Invoke(_tracker, null);    // (worked out on another thread: null until then, what is here stands)
         var taken = (HashSet<string>)_taken.GetValue(_sight.GetValue(_tracker));
-        if (answers == null && Doors != null || ReferenceEquals(squares, _squares) && ReferenceEquals(answers, _answers) && taken.Count == _count) return;
+        if (answers == null || ReferenceEquals(squares, _squares) && ReferenceEquals(answers, _answers) && taken.Count == _count) return;
         (_squares, _answers, _count) = (squares, answers, taken.Count);
         State Now(string place) => taken.Contains(place) ? State.Got
-            : answers != null && Convert.ToInt32(_reach.Invoke(answers, new object[] { place })) == 2 ? State.InReach : State.Locked;    // (Reach.Yes)
+            : Convert.ToInt32(_reach.Invoke(answers, new object[] { place })) == 2 ? State.InReach : State.Locked;    // (Reach.Yes)
         Doors = squares.Cast<object>()
             .Select(s => new SeedDoor((string)_name.GetValue(s), (bool)_dark.GetValue(s), (int)_x.GetValue(s), (int)_y.GetValue(s),
                 ((IEnumerable<string>)_places.GetValue(s)).Select(p => (p, Now(p))).ToList()))

@@ -25,6 +25,10 @@ public sealed class Tracker
     public bool IsShuffled { get; private set; }
     /// <summary>The Randomizer's places by door; null: the original game's 78 things.</summary>
     internal IReadOnlyList<SeedDoor> Doors { get; private set; }
+    /// <summary>The Randomizer's own tracker is off, and so is this one.</summary>
+    public bool Off { get; private set; }
+    /// <summary>Nothing to follow now: <see cref="Off"/>, or the seed's places are still being worked out.</summary>
+    public bool Silent { get; private set; }
     /// <summary>The checklist's lines.</summary>
     public IReadOnlyList<Entry> Entries { get; private set; } = Array.Empty<Entry>();
     /// <summary>Another one each time the lines change.</summary>
@@ -46,8 +50,9 @@ public sealed class Tracker
     internal List<Entry> Update(Save save, out bool changed, Shuffled shuffled)
     {
         Save = save;
-        changed = IsShuffled != shuffled.On || !ReferenceEquals(Doors, shuffled.Doors);
-        (IsShuffled, Doors) = (shuffled.On, shuffled.Doors);
+        changed = IsShuffled != shuffled.On || Silent != shuffled.Silent || !ReferenceEquals(Doors, shuffled.Doors);
+        (IsShuffled, Doors, Off, Silent) = (shuffled.On, shuffled.Doors, shuffled.Off, shuffled.Silent);
+        if (Silent) return Fresh(Array.Empty<Entry>());
         if (Doors != null)
             return changed ? Fresh(Doors.SelectMany(d => d.Places.Select(p => new Entry(p.Place, d.Name, "", d.Dark, Kind.Item, p.State, Array.Empty<string>()) { Dungeon = kDungeons.Contains(d.Name) }))) : new();
         var taken = IsShuffled ? shuffled.Taken : null;

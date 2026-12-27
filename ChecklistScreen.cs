@@ -116,6 +116,15 @@ internal sealed class ChecklistScreen(Tracker tracker, Options options) : ModHdS
         float s = p.S, margin = 40 * s;
         p.Background();
         float left = margin + p.Text("Item checklist", margin, 22 * s, UiTheme.Gold, UiTextSize.Title) + 24 * s, right = p.Width - margin;
+        if (tracker.Silent)
+        {
+            _tabBoxes.Clear();
+            _list = _lockedBox = _gotBox = default;
+            p.Paragraph(tracker.Off ? "The Randomizer's automatic tracker is off, so the checklist is off too. Turn the tracker on under Comfort, or turn on \"Work without its tracker\" in this mod's settings." : "Working out the places of this seed...",
+                margin, 100 * s, p.Width - 2 * margin, UiTheme.Text);
+            p.Hints(margin, p.Height - 40 * s, (Key("back"), "Close"));
+            return;
+        }
         _lockedBox = Button(p, LockedLabel, ref right, 24 * s);
         _gotBox = Button(p, GotLabel, ref right, 24 * s);
         _tab = Math.Min(_tab, Tabs.Length - 1);

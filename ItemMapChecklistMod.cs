@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 4);
+    public override Version Version => new(1, 1, 5);
     public override string Author => "Ficus117";
     public override string Description =>
         "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +
@@ -30,7 +30,7 @@ public sealed class ItemMapChecklistMod : Mod
         "A card also tells you when something new comes in reach. Each kind of mark, the cards and the keys can be changed in Options > Mods.\n" +
         "\n" +
         "GOOD TO KNOW\n" +
-        "- Made for the original game. With a seed of the Randomizer, the marks stay on the original places and leave as you open them; what each place holds, and what it takes to get there, may differ. The Randomizer's own tracker knows every place.\n" +
+        "- Made for the original game. With a seed of the Randomizer, there is a chest at every place its own tracker follows, grey while nothing there is in reach, gone once everything there is taken. With that tracker off, this mod is off in the file too, unless you change it in the settings.\n" +
         "- \"In reach\" follows the usual route without glitches. It does not check that you have the bombs or rupees a place asks for.\n" +
         "- It only reads your game file and never changes your progress.";
 
@@ -113,7 +113,7 @@ public sealed class ItemMapChecklistMod : Mod
             _checked = true;
             foreach (string line in _marks.SelfCheck()) Log(line);
         }
-        _shuffled.Update();
+        _shuffled.Update(_options.WithoutTracker);
         var fresh = _tracker.Update(SaveReader.Read(), out bool changed, _shuffled);
         if (changed)
             Context.FileData.Set("kept", _tracker.Kept.ToArray());   // (goes with the save states)
@@ -134,6 +134,11 @@ public sealed class ItemMapChecklistMod : Mod
         {
             foreach (var door in doors) _legend[door.Dark ? 1 : 0, (int)Kind.Item] += door.Count(State.InReach);
             _marks.Show(_options.MapMarks ? doors.Where(d => d.Places.Count > d.Count(State.Got)) : Array.Empty<SeedDoor>());
+            return;
+        }
+        if (_tracker.Silent)
+        {
+            _marks.Clear();
             return;
         }
         var marks = new List<(Spot, bool)>();
@@ -174,7 +179,7 @@ public sealed class ItemMapChecklistMod : Mod
     // The map's key: what each mark is, and how many are in reach in the world shown.
     private void DrawLegend(UiPainter p)
     {
-        if (!_playing || !_options.Legend || !_options.MapMarks || !Game.World.Map.IsOpen) return;
+        if (!_playing || _tracker.Silent || !_options.Legend || !_options.MapMarks || !Game.World.Map.IsOpen) return;
         float s = p.S, line = Math.Max(p.LineHeight(UiTextSize.Small), 20 * s) + 4 * s;
         int world = Game.World.Map.IsDarkWorld ? 1 : 0;
         var kinds = _tracker.IsShuffled ? new[] { (Kind: Kind.Item, Name: "Places in reach") } : kKinds.Where(k => _options.Marks(k.Kind)).ToArray();
@@ -207,8 +212,10 @@ public sealed class ItemMapChecklistMod : Mod
             .Toggle("Marks on the map", () => _options.MapMarks, Then(v => _options.MapMarks = v), "What you can reach now, on the map of the world you are in.");
         foreach (var (kind, name) in kKinds)
             menu.Toggle(name, () => _options.Marks(kind), Then(v => _options.Marks(kind, v)), enabled: () => _options.MapMarks);
-        return menu
-            .Toggle("Locked ones too, in grey", () => _options.MapLocked, Then(v => _options.MapLocked = v), "Also marks what you cannot reach yet. It gives places away. With a seed of the Randomizer they always show.", () => _options.MapMarks)
+        // (what is about the Randomizer shows with it alone)
+        bool randomizer = _shuffled.Installed;
+        menu
+            .Toggle("Locked ones too, in grey", () => _options.MapLocked, Then(v => _options.MapLocked = v), "Also marks what you cannot reach yet. It gives places away." + (randomizer ? " With a seed of the Randomizer they always show." : ""), () => _options.MapMarks)
             .Toggle("Key to the marks", () => _options.Legend, v => _options.Legend = v, "The small panel at the map's corner.", () => _options.MapMarks)
             .Header("Checklist")
             .Choice("Locked items", new[] { (false, "Hidden"), (true, "Shown") }, () => _options.ShowLocked, v => _options.ShowLocked = v, "Shown: lists what you cannot reach yet and what it needs. It gives places away.")
@@ -218,5 +225,9 @@ public sealed class ItemMapChecklistMod : Mod
             .Choice("Controller button to open it", Options.PadChoices(_options.Open.PadName, ("L3", "Left stick click")), () => Options.Clean(_options.Open.PadName), v => _options.SetKey("pad.open", v), More.Trim())
             .Choice("Key to hide collected items", Options.KeyChoices(_options.Hide.KeyName, "H", "G", "N"), () => Options.Clean(_options.Hide.KeyName), v => _options.SetKey("key.hide", v), "In the checklist." + More)
             .Choice("Controller button to hide them", Options.PadChoices(_options.Hide.PadName, ("Back", "Select")), () => Options.Clean(_options.Hide.PadName), v => _options.SetKey("pad.hide", v), "In the checklist." + More);
+        if (randomizer)
+            menu.Header("Randomizer").Toggle("Work without its tracker", () => _options.WithoutTracker, Then(v => _options.WithoutTracker = v),
+                "On: the chests and the checklist stay in a Randomizer file even when the Randomizer's own Automatic tracker (Comfort) is off. Off: they go with it.");
+        return menu;
     }
 }

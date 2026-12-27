@@ -17,6 +17,8 @@ internal sealed class Options(ModContext context)
     public bool MapLocked { get => Get("mapLocked", false); set => Set("mapLocked", value); }
     public bool Legend { get => Get("legend", true); set => Set("legend", value); }
     public bool Cards { get => Get("cards", true); set => Set("cards", value); }
+    /// <summary>In a Randomizer file, on even when the Randomizer's own tracker is off.</summary>
+    public bool WithoutTracker { get => Get("withoutTracker", false); set => Set("withoutTracker", value); }
     public bool ShowLocked { get => Get("showLocked", false); set => Set("showLocked", value); }
     public bool HideGot { get => Get("hideCollected", false); set => Set("hideCollected", value); }
 
