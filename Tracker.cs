@@ -4,6 +4,13 @@ namespace ItemMapChecklist;
 
 public enum State { Locked, InReach, Got }
 
+/// <summary>A line of the checklist: a thing of the original game, or a place of the Randomizer's.</summary>
+public sealed record Entry(string Name, string Where, string Tip, bool Dark, Kind Kind, State State, IReadOnlyList<string> Missing)
+{
+    /// <summary>In a dungeon (the Randomizer's places alone say it).</summary>
+    public bool Dungeon { get; init; }
+}
+
 /// <summary>What the game file being played has got and can reach now.</summary>
 public sealed class Tracker
 {
@@ -12,11 +19,16 @@ public sealed class Tracker
 
     public Save Save { get; private set; } = new();
     public State this[int spot] => _states[spot];
-    public State this[Spot spot] => _states[IndexOf(spot)];
     public IEnumerable<string> Kept => _kept;
 
-    private static readonly Dictionary<Spot, int> kIndex = Spots.All.Select((s, i) => (s, i)).ToDictionary(p => p.s, p => p.i);
-    private static int IndexOf(Spot s) => kIndex[s];
+    /// <summary>The game file's items are shuffled: a place may hold anything.</summary>
+    public bool IsShuffled { get; private set; }
+    /// <summary>The Randomizer's places by door; null: the original game's 78 things.</summary>
+    internal IReadOnlyList<SeedDoor> Doors { get; private set; }
+    /// <summary>The checklist's lines.</summary>
+    public IReadOnlyList<Entry> Entries { get; private set; } = Array.Empty<Entry>();
+    /// <summary>Another one each time the lines change.</summary>
+    public int Version { get; private set; }
 
     /// <summary>Starts over for a game file, with the things it is known to have had.</summary>
     public void Start(IEnumerable<string> kept)
@@ -24,16 +36,21 @@ public sealed class Tracker
         _kept.Clear();
         _kept.UnionWith(kept);
         Array.Clear(_states);
+        Doors = null;
+        Entries = Array.Empty<Entry>();
     }
 
     /// <summary>Works everything out again. <paramref name="changed"/>: anything is different;
     /// the result: the spots that have just come in reach.</summary>
-    /// <param name="taken">The Randomizer's places taken, when the game file is one of its own: those count, not what Link holds.</param>
-    public List<Spot> Update(Save save, out bool changed, HashSet<string> taken = null)
+    /// <param name="shuffled">The Randomizer's part: in a game file of its own its places count, not what Link holds.</param>
+    internal List<Entry> Update(Save save, out bool changed, Shuffled shuffled)
     {
         Save = save;
-        changed = false;
-        var fresh = new List<Spot>();
+        changed = IsShuffled != shuffled.On || !ReferenceEquals(Doors, shuffled.Doors);
+        (IsShuffled, Doors) = (shuffled.On, shuffled.Doors);
+        if (Doors != null)
+            return changed ? Fresh(Doors.SelectMany(d => d.Places.Select(p => new Entry(p.Place, d.Name, "", d.Dark, Kind.Item, p.State, Array.Empty<string>()) { Dungeon = kDungeons.Contains(d.Name) }))) : new();
+        var taken = IsShuffled ? shuffled.Taken : null;
         for (int i = 0; i < _states.Length; i++)
         {
             var spot = Spots.All[i];
@@ -47,13 +64,29 @@ public sealed class Tracker
             }
             var now = got ? State.Got : spot.Need.Met(save) ? State.InReach : State.Locked;
             if (now == _states[i]) continue;
-            if (now == State.InReach && _states[i] == State.Locked) fresh.Add(spot);
             _states[i] = now;
             changed = true;
         }
+        // (some lines count something: they may differ with nothing got or reached)
+        return Fresh(Spots.All.Select((s, i) => new Entry(
+            taken != null ? Shuffled.PlaceOf(s.Id) ?? s.Name : s.Count == null ? s.Name : $"{s.Name}  {s.Count(save)}", s.Where, s.Tip, s.Place.Dark,
+            taken != null ? Kind.Item : s.Kind, _states[i], _states[i] == State.Locked ? s.Need.Missing(save).ToList() : Array.Empty<string>())));
+    }
+
+    // The lines in place of the last ones; those that have just come in reach.
+    private List<Entry> Fresh(IEnumerable<Entry> now)
+    {
+        var next = now.ToList();
+        var fresh = next.Count != Entries.Count ? new() : next.Where((e, i) => e.State == State.InReach && Entries[i].State == State.Locked && Entries[i].Name == e.Name).ToList();
+        if (next.Count != Entries.Count || next.Where((e, i) => e.State != Entries[i].State || e.Name != Entries[i].Name || !e.Missing.SequenceEqual(Entries[i].Missing)).Any())
+            Version++;
+        Entries = next;
         return fresh;
     }
 
-    public int Count(State state, Kind? kind = null) =>
-        Spots.All.Where((s, i) => _states[i] == state && (kind == null || s.Kind == kind)).Count();
+    private static readonly HashSet<string> kDungeons = new()
+    {
+        "Hyrule Castle", "Eastern Palace", "Desert Palace", "Tower of Hera", "Castle Tower", "Agahnim's Tower", "Palace of Darkness", "Swamp Palace",
+        "Skull Woods", "Thieves' Town", "Ice Palace", "Misery Mire", "Turtle Rock", "Ganon's Tower",
+    };
 }

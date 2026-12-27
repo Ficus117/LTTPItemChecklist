@@ -1,37 +1,117 @@
+using System.Collections;
 using System.Reflection;
 using Triforge.Api;
 
 namespace ItemMapChecklist;
 
+/// <summary>A door of the overworld (or a person, a ledge...) with places of the Randomizer behind it: where it is, in world
+/// pixels, and what each place not taken yet is now.</summary>
+internal sealed record SeedDoor(string Name, bool Dark, int X, int Y, IReadOnlyList<(string Place, State State)> Places)
+{
+    public int Count(State state) => Places.Count(p => p.State == state);
+}
+
 /// <summary>
 /// A game file started with a seed of the Randomizer: the items are elsewhere, so a place is done when it was opened,
-/// whatever was in it. The Randomizer keeps the places taken with the game file, under their usual names; they are read there.
+/// whatever was in it. Which places there are, behind which door, and what can be reached is the Randomizer's own tracker's
+/// work, read from it by name. Should a later version move that, the places taken (kept with the game file) still tell for the
+/// original game's 78.
 /// </summary>
 internal sealed class Shuffled
 {
-    private Mod _randomizer;
-    private bool _looked;
+    private const BindingFlags kAny = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
-    /// <summary>The places taken in the game file being played; null: it is not a shuffled one.</summary>
-    public HashSet<string> Taken()
+    private Mod _randomizer;
+    private bool _looked, _blind;
+    private object _tracker, _answers, _squares;
+    private PropertyInfo _tracks, _squaresNow, _sight, _taken, _name, _dark, _x, _y, _places;
+    private MethodInfo _refresh, _ask, _reach;
+    private int _count = -1;
+
+    /// <summary>The game file being played is a shuffled one.</summary>
+    public bool On { get; private set; }
+
+    /// <summary>The places taken in it.</summary>
+    public HashSet<string> Taken { get; private set; } = new();
+
+    /// <summary>Every place of the seed, by door; null: the Randomizer's tracker is off, or cannot be read.</summary>
+    public IReadOnlyList<SeedDoor> Doors { get; private set; }
+
+    /// <summary>Another game file is played.</summary>
+    public void Reset() => (On, Doors, _squares, _answers, _count) = (false, null, null, null, -1);
+
+    /// <summary>Reads the Randomizer again.</summary>
+    public void Update()
     {
-        try
+        Look();
+        On = _randomizer?.Context?.FileData?.Has("Seed") == true;
+        if (!On)
         {
-            if (!_looked)
-            {
-                _looked = true;    // (asked in play: every mod is loaded)
-                var loader = typeof(Mod).Assembly.GetType("Triforge.Modding.ModLoader");
-                var loaded = loader?.GetProperty("Loaded", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as IEnumerable<Mod>;
-                _randomizer = loaded?.FirstOrDefault(m => m.Id == "Randomizer");
-            }
-            return _randomizer?.Context?.FileData is { } data && data.Has("Seed") ? new HashSet<string>(data.Get("Taken", new List<string>())) : null;
+            Doors = null;
+            _squares = null;
+            return;
         }
+        Taken = new HashSet<string>(_randomizer.Context.FileData.Get("Taken", new List<string>()));
+        if (_blind) return;
+        try { ReadDoors(); }
         catch (Exception ex)
         {
-            _randomizer = null;
-            Game.Log.Warning("ItemMapChecklist", "the Randomizer's places could not be read, the original game's are followed: " + ex.Message);
-            return null;
+            _blind = true;
+            Doors = null;
+            Game.Log.Warning("ItemMapChecklist", "the Randomizer's tracker could not be read, the original game's places are followed: " + (ex.InnerException ?? ex).Message);
         }
+    }
+
+    private void Look()
+    {
+        if (_looked) return;
+        _looked = true;    // (asked in play: every mod is loaded)
+        try
+        {
+            var loader = typeof(Mod).Assembly.GetType("Triforge.Modding.ModLoader");
+            var loaded = loader?.GetProperty("Loaded", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as IEnumerable<Mod>;
+            _randomizer = loaded?.FirstOrDefault(m => m.Id == "Randomizer");
+        }
+        catch (Exception ex) { Game.Log.Warning("ItemMapChecklist", "the mods could not be listed: " + ex.Message); }
+    }
+
+    private static PropertyInfo Of(Type type, string name) => type.GetProperty(name, kAny) ?? throw new MissingMemberException(type.Name, name);
+
+    private void ReadDoors()
+    {
+        if (_tracks == null)
+        {
+            var mod = _randomizer.GetType();
+            var tracker = Of(mod, "Tracker").PropertyType;
+            (_squaresNow, _sight) = (Of(tracker, "Squares"), Of(tracker, "Sight"));
+            _refresh = tracker.GetMethod("Refresh", kAny, Type.EmptyTypes) ?? throw new MissingMemberException("Tracker", "Refresh");
+            _ask = tracker.GetMethod("Ask", kAny, Type.EmptyTypes) ?? throw new MissingMemberException("Tracker", "Ask");
+            _reach = _ask.ReturnType.GetMethod("Of", kAny, new[] { typeof(string) }) ?? throw new MissingMemberException("Answers", "Of");
+            _taken = Of(_sight.PropertyType, "Taken");
+            var square = _squaresNow.PropertyType.GetGenericArguments()[0];
+            (_name, _dark, _x, _y, _places) = (Of(square, "Name"), Of(square, "Dark"), Of(square, "X"), Of(square, "Y"), Of(square, "Places"));
+            _tracks = Of(mod, "Tracks");
+        }
+        _tracker = Of(_randomizer.GetType(), "Tracker").GetValue(_randomizer);
+        if (!(bool)_tracks.GetValue(_randomizer))    // the player (or a race's seed) turned it off
+        {
+            Doors = null;
+            _squares = null;
+            return;
+        }
+        _refresh.Invoke(_tracker, null);
+        if (_squaresNow.GetValue(_tracker) is not IList squares) return;
+        var answers = _ask.Invoke(_tracker, null);    // (worked out on another thread: null until then, the last ones stand)
+        var taken = (HashSet<string>)_taken.GetValue(_sight.GetValue(_tracker));
+        if (answers == null && Doors != null || ReferenceEquals(squares, _squares) && ReferenceEquals(answers, _answers) && taken.Count == _count) return;
+        (_squares, _answers, _count) = (squares, answers, taken.Count);
+        State Now(string place) => taken.Contains(place) ? State.Got
+            : answers != null && Convert.ToInt32(_reach.Invoke(answers, new object[] { place })) == 2 ? State.InReach : State.Locked;    // (Reach.Yes)
+        Doors = squares.Cast<object>()
+            .Select(s => new SeedDoor((string)_name.GetValue(s), (bool)_dark.GetValue(s), (int)_x.GetValue(s), (int)_y.GetValue(s),
+                ((IEnumerable<string>)_places.GetValue(s)).Select(p => (p, Now(p))).ToList()))
+            .Where(d => d.Places.Count > 0)
+            .OrderByDescending(d => d.Places.Count).ThenBy(d => d.Name, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>The Randomizer's name for a spot's place; null: it has none (what was never shuffled).</summary>

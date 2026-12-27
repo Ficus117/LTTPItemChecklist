@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 2);
+    public override Version Version => new(1, 1, 3);
     public override string Author => "Ficus117";
     public override string Description =>
         "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +
@@ -73,6 +73,7 @@ public sealed class ItemMapChecklistMod : Mod
 
     private void Start()
     {
+        _shuffled.Reset();
         _tracker.Start(Context.FileData.Get<string[]>("kept") ?? Array.Empty<string>());
         _playing = true;
         _quiet = true;    // what is in reach already is not news
@@ -112,7 +113,8 @@ public sealed class ItemMapChecklistMod : Mod
             _checked = true;
             foreach (string line in _marks.SelfCheck()) Log(line);
         }
-        var fresh = _tracker.Update(SaveReader.Read(), out bool changed, _shuffled.Taken());
+        _shuffled.Update();
+        var fresh = _tracker.Update(SaveReader.Read(), out bool changed, _shuffled);
         if (changed)
             Context.FileData.Set("kept", _tracker.Kept.ToArray());   // (goes with the save states)
         if (changed || _redraw)
@@ -127,19 +129,25 @@ public sealed class ItemMapChecklistMod : Mod
     private void ShowMarks()
     {
         Array.Clear(_legend);
+        if (_tracker.Doors is { } doors)
+        {
+            foreach (var door in doors) _legend[door.Dark ? 1 : 0, (int)Kind.Item] += door.Count(State.InReach);
+            _marks.Show(_options.MapMarks ? doors.Where(d => d.Count(State.InReach) > 0 || _options.MapLocked && d.Count(State.Locked) > 0) : Array.Empty<SeedDoor>());
+            return;
+        }
         var marks = new List<(Spot, bool)>();
         for (int i = 0; i < Spots.All.Count; i++)
         {
             var spot = Spots.All[i];
             var state = _tracker[i];
-            if (!_options.MapMarks || !_options.Marks(spot.Kind) || state == State.Got || state == State.Locked && !_options.MapLocked) continue;
+            if (!_options.MapMarks || !_tracker.IsShuffled && !_options.Marks(spot.Kind) || state == State.Got || state == State.Locked && !_options.MapLocked) continue;
             marks.Add((spot, state == State.Locked));
-            if (state == State.InReach) _legend[spot.Place.Dark ? 1 : 0, (int)spot.Kind]++;
+            if (state == State.InReach) _legend[spot.Place.Dark ? 1 : 0, (int)(_tracker.IsShuffled ? Kind.Item : spot.Kind)]++;
         }
-        _marks.Show(marks);
+        _marks.Show(marks, _tracker.IsShuffled);
     }
 
-    private static void Announce(List<Spot> fresh)
+    private static void Announce(List<Entry> fresh)
     {
         if (fresh.Count == 0) return;
         if (fresh.Count <= 2)
@@ -168,7 +176,7 @@ public sealed class ItemMapChecklistMod : Mod
         if (!_playing || !_options.Legend || !_options.MapMarks || !Game.World.Map.IsOpen) return;
         float s = p.S, line = Math.Max(p.LineHeight(UiTextSize.Small), 20 * s) + 4 * s;
         int world = Game.World.Map.IsDarkWorld ? 1 : 0;
-        var kinds = kKinds.Where(k => _options.Marks(k.Kind)).ToArray();
+        var kinds = _tracker.IsShuffled ? new[] { (Kind: Kind.Item, Name: "Places in reach") } : kKinds.Where(k => _options.Marks(k.Kind)).ToArray();
         string key = Device.OpenKey(_options);    // (of the keyboard or the controller, whichever is in use)
         const string opens = "Checklist";
         float width = kinds.Select(k => p.Measure($"{k.Name}  00", UiTextSize.Small).X).Append(key == null ? 0 : p.Measure(key + opens, UiTextSize.Small).X - 6 * s).Max() + 56 * s;
