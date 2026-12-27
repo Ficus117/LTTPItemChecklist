@@ -20,9 +20,9 @@ It only reads the game file; it never changes it.
 
 ## Install
 
-**[Download ItemMapChecklist-1.1.1.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.1.tfmod)**
+**[Download ItemMapChecklist-1.1.2.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.2.tfmod)**
 
-In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.1.tfmod`, then **Install...** and
+In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.2.tfmod`, then **Install...** and
 tick a profile.
 
 ## Settings (Options > Mods > Item Map and Checklist)
@@ -33,7 +33,8 @@ Each kind of mark on or off, locked places in grey, the map's key panel, the car
 ## Good to know
 
 - "In reach" follows the usual no-glitch route. Bombs and rupees are not counted: the tips say when you need them.
-- With the Randomizer, use its own tracker: this one knows only the original places.
+- With a seed of the Randomizer, a mark leaves when its place is opened, whatever it held. It knows only the original
+  places, not what is in them: the Randomizer's own tracker knows them all.
 - Places come from your own game data (doors, heart pieces). People, tablets and dig spots use places written in
   `Spots.cs`; `Mods/mods.log` names any door it could not find.
 
@@ -44,6 +45,7 @@ Each kind of mark on or off, locked places in grey, the map's key panel, the car
 | `Spots.cs` | Every tracked thing: name, place, tip, what it needs, how it counts as got |
 | `Needs.cs` | The rules: which items open which regions |
 | `Icons.cs` | The marks, drawn as text |
+| `Shuffled.cs` | A game file of the Randomizer: the places taken |
 | `MapMarks.cs`, `ChecklistScreen.cs` | The map and the checklist |
 | `ModKey.cs` | The keys, open to the Keybind Manager (its own file, unchanged) |
 | `Device.cs`, `Names.cs` | Which device is in use, and what it calls each key |

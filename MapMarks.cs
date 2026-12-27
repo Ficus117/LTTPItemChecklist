@@ -80,6 +80,22 @@ internal sealed class MapMarks
         return true;
     }
 
+    /// <summary>Draws the marks on the map of the panel beside the game, of the same world. <paramref name="place"/>: from a world
+    /// point to its place there.</summary>
+    public void DrawOnPanel(UiPainter p, Func<float, float, Vector2> place)
+    {
+        if (_marks.Count == 0) return;
+        bool dark = Game.World.Map.IsDarkWorld;
+        int pixel = Math.Max(1, (int)MathF.Round(1.6f * p.S)), size = pixel * Icons.Size;
+        // how far the map is zoomed in, from a mark's room on it: aside as much as is needed, never further than at its smallest
+        float apart = (place(16, 0).X - place(0, 0).X) / pixel;
+        foreach (var mark in _marks.Where(m => m.Dark == dark).OrderByDescending(m => m.Locked))
+        {
+            var at = place(mark.At.X, mark.At.Y) + mark.Aside * pixel * (mark.Shared ? 1 : 1 / Math.Max(1, apart));
+            p.Pixels(Icons.Size, Icons.Size, Icons.Pixels(mark.Kind, mark.Locked), new Rectangle((int)MathF.Round(at.X - size / 2f), (int)MathF.Round(at.Y - size / 2f), size, size));
+        }
+    }
+
     /// <summary>The window pixels of one of a mark's own pixels.</summary>
     internal static int PixelSize(float gameScale, float zoom) =>
         Math.Max(1, (int)MathF.Round(0.85f * gameScale * Math.Clamp(MathF.Pow(zoom, 0.25f), 1, 2)));

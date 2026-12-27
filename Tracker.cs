@@ -28,7 +28,8 @@ public sealed class Tracker
 
     /// <summary>Works everything out again. <paramref name="changed"/>: anything is different;
     /// the result: the spots that have just come in reach.</summary>
-    public List<Spot> Update(Save save, out bool changed)
+    /// <param name="taken">The Randomizer's places taken, when the game file is one of its own: those count, not what Link holds.</param>
+    public List<Spot> Update(Save save, out bool changed, HashSet<string> taken = null)
     {
         Save = save;
         changed = false;
@@ -36,8 +37,14 @@ public sealed class Tracker
         for (int i = 0; i < _states.Length; i++)
         {
             var spot = Spots.All[i];
-            bool got = spot.Got(save) || spot.Sticky && _kept.Contains(spot.Id);
-            if (got && spot.Sticky) _kept.Add(spot.Id);
+            bool got;
+            if (taken != null && Shuffled.PlaceOf(spot.Id) is { } place)
+                got = taken.Contains(place);
+            else
+            {
+                got = spot.Got(save) || spot.Sticky && _kept.Contains(spot.Id);
+                if (got && spot.Sticky) _kept.Add(spot.Id);
+            }
             var now = got ? State.Got : spot.Need.Met(save) ? State.InReach : State.Locked;
             if (now == _states[i]) continue;
             if (now == State.InReach && _states[i] == State.Locked) fresh.Add(spot);

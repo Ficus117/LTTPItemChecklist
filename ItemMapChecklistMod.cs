@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 1);
+    public override Version Version => new(1, 1, 2);
     public override string Author => "Ficus117";
     public override string Description =>
         "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +
@@ -30,7 +30,7 @@ public sealed class ItemMapChecklistMod : Mod
         "A card also tells you when something new comes in reach. Each kind of mark, the cards and the keys can be changed in Options > Mods.\n" +
         "\n" +
         "GOOD TO KNOW\n" +
-        "- For the original game. With the Randomizer, use its own tracker: this mod only knows the original places.\n" +
+        "- Made for the original game. With a seed of the Randomizer, the marks stay on the original places and leave as you open them; what each place holds, and what it takes to get there, may differ. The Randomizer's own tracker knows every place.\n" +
         "- \"In reach\" follows the usual route without glitches. It does not check that you have the bombs or rupees a place asks for.\n" +
         "- It only reads your game file and never changes your progress.";
 
@@ -41,6 +41,7 @@ public sealed class ItemMapChecklistMod : Mod
 
     private readonly Tracker _tracker = new();
     private readonly MapMarks _marks = new();
+    private readonly Shuffled _shuffled = new();
     private Options _options;
     private bool _playing, _quiet, _redraw, _held, _checked;
     private int _wait;
@@ -52,7 +53,7 @@ public sealed class ItemMapChecklistMod : Mod
     {
         _options = new Options(context);
         if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Randomizer"))
-            context.LogWarning("the Randomizer moves the items: this mod shows the original game's places, use the Randomizer's own tracker for a shuffled game");
+            context.Log("the Randomizer moves the items: in its game files, a place counts as done once it was opened, whatever it held");
 
         Game.Events.Game.FileStarted.Subscribe(_ => Start());
         Game.Events.Game.StateLoaded.Subscribe(_ => Start());
@@ -61,6 +62,8 @@ public sealed class ItemMapChecklistMod : Mod
         // The marks belong to places of the map: the player's own HUD (Options > Video > Move the HUD) must not take them along.
         // The key to them is a part of its own, which can be moved.
         Game.Ui.Hud.AddFixed(DrawMarks);
+        // On the map of the panel beside the game too (a second screen, a phone held upright), with the Triforge that has it.
+        typeof(GameMap).GetMethod("DrawOnPanel")?.Invoke(Game.World.Map, new object[] { (Action<UiPainter, Func<float, float, Vector2>>)DrawPanelMarks });
         Game.Ui.Hud.Add("ItemMapChecklist.Legend", "Item map: key to the marks", DrawLegend);
         context.AddMenu("Open the checklist", () => new ChecklistScreen(_tracker, _options));
         context.AddMenu("Settings", Settings);
@@ -109,7 +112,7 @@ public sealed class ItemMapChecklistMod : Mod
             _checked = true;
             foreach (string line in _marks.SelfCheck()) Log(line);
         }
-        var fresh = _tracker.Update(SaveReader.Read(), out bool changed);
+        var fresh = _tracker.Update(SaveReader.Read(), out bool changed, _shuffled.Taken());
         if (changed)
             Context.FileData.Set("kept", _tracker.Kept.ToArray());   // (goes with the save states)
         if (changed || _redraw)
@@ -152,6 +155,11 @@ public sealed class ItemMapChecklistMod : Mod
         if (!_playing) return;
         Device.Poll();
         if (!_marks.Draw(p)) _redraw = true;
+    }
+
+    private void DrawPanelMarks(UiPainter p, Func<float, float, Vector2> place)
+    {
+        if (_playing) _marks.DrawOnPanel(p, place);
     }
 
     // The map's key: what each mark is, and how many are in reach in the world shown.
