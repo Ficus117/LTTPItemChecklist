@@ -11,6 +11,7 @@ internal sealed class MapMarks
     private const int World = 4096;   // the world's width and height, pixels
     private readonly List<(int X, int Y, bool Dark)> _shown = new();
     private readonly List<Mark> _marks = new();
+    private readonly List<SeedDoor> _doors = new();
     private readonly MapView _view = new();
     private bool _painted;
 
@@ -21,7 +22,8 @@ internal sealed class MapMarks
     private OverworldPlaces _data;
 
     /// <summary>Puts these marks in place of the ones shown. Kinds are given most important first.</summary>
-    public void Show(IEnumerable<(Spot Spot, bool Locked)> marks)
+    /// <param name="chests">The items are shuffled: every mark is a chest, whatever lies there in the original game.</param>
+    public void Show(IEnumerable<(Spot Spot, bool Locked)> marks, bool chests = false)
     {
         Clear();
         var map = Game.World.Map;
@@ -30,7 +32,7 @@ internal sealed class MapMarks
         var places = new HashSet<Place>();
         _painted = !_view.Works;
         // two things of one kind at one door are one mark
-        foreach (var (spot, locked) in marks.OrderBy(m => m.Locked).DistinctBy(m => (m.Spot.Place, m.Spot.Kind)))
+        foreach (var (spot, locked) in marks.OrderBy(m => m.Locked).DistinctBy(m => (m.Spot.Place, chests ? Kind.Item : m.Spot.Kind)))
         {
             bool dark = spot.Place.Dark;
             var (wx, wy) = Locate(spot.Place);
@@ -40,15 +42,48 @@ internal sealed class MapMarks
             // the nearest free place; none (never seen): over the others
             var (x, y) = kNudges.Select(Moved).Where(Free).DefaultIfEmpty(Moved((0, 0))).First();
             taken.Add((x, y, dark));
-            _marks.Add(new Mark(spot.Kind, locked, dark, new Vector2(wx, wy), new Vector2(x - x0, y - y0), !places.Add(spot.Place)));
+            var kind = chests ? Kind.Item : spot.Kind;
+            _marks.Add(new Mark(kind, locked, dark, new Vector2(wx, wy), new Vector2(x - x0, y - y0), !places.Add(spot.Place)));
             if (!_painted) continue;
-            map.SetPicture(x * scale, y * scale, Icons.Image(spot.Kind, locked), 0, dark);
+            map.SetPicture(x * scale, y * scale, Icons.Image(kind, locked), 0, dark);
             _shown.Add((x * scale, y * scale, dark));
+        }
+    }
+
+    /// <summary>Puts the Randomizer's doors in place of the marks shown: a chest each.</summary>
+    public void Show(IEnumerable<SeedDoor> doors)
+    {
+        Clear();
+        _painted = !_view.Works;
+        var map = Game.World.Map;
+        int scale = map.Scale, half = Icons.Size / 2, last = World / scale - Icons.Size;
+        foreach (var door in doors.OrderBy(d => d.Count(State.InReach) > 0))
+        {
+            _doors.Add(door);
+            if (!_painted) continue;
+            int x = Math.Clamp(door.X / scale - half, 0, last) * scale, y = Math.Clamp(door.Y / scale - half, 0, last) * scale;
+            map.SetPicture(x, y, Icons.Image(Kind.Item, door.Count(State.InReach) == 0), 0, door.Dark);
+            _shown.Add((x, y, door.Dark));
+        }
+    }
+
+    // The doors as chests, one each: grey while nothing left there is in reach, those under the others.
+    private void DrawDoors(UiPainter p, Func<float, float, Vector2?> place, int pixel, Rectangle? within)
+    {
+        bool dark = Game.World.Map.IsDarkWorld;
+        int size = pixel * Icons.Size;
+        foreach (var door in _doors.Where(d => d.Dark == dark).OrderBy(d => d.Count(State.InReach) > 0))
+        {
+            if (place(door.X, door.Y) is not { } at) continue;
+            var box = new Rectangle((int)MathF.Round(at.X - size / 2f), (int)MathF.Round(at.Y - size / 2f), size, size);
+            if (within is { } view && !box.Intersects(view)) continue;
+            p.Pixels(Icons.Size, Icons.Size, Icons.Pixels(Kind.Item, door.Count(State.InReach) == 0), box);
         }
     }
 
     public void Clear()
     {
+        _doors.Clear();
         var map = Game.World.Map;
         foreach (var (x, y, dark) in _shown)
             map.ClearPicture(x, y, Icons.Size * map.Scale, Icons.Size * map.Scale, dark);
@@ -60,12 +95,13 @@ internal sealed class MapMarks
     /// False: they can no longer be drawn so, <see cref="Show"/> has to paint them.</summary>
     public bool Draw(UiPainter p)
     {
-        if (_painted || _marks.Count == 0) return true;
+        if (_painted || _marks.Count + _doors.Count == 0) return true;
         if (!_view.Read(p, out var place, out float shown, out float zoom)) return _view.Works;
         bool dark = Game.World.Map.IsDarkWorld;
         int pixel = PixelSize(p.GameScale, zoom), size = pixel * Icons.Size;
         p.Alpha = shown;
         p.Clip(p.GameView);
+        DrawDoors(p, place, pixel, p.GameView);
         // locked ones first, under the others
         foreach (var mark in _marks.Where(m => m.Dark == dark).OrderByDescending(m => m.Locked))
         {
@@ -78,6 +114,23 @@ internal sealed class MapMarks
         p.Clip(null);
         p.Alpha = 1;
         return true;
+    }
+
+    /// <summary>Draws the marks on the map of the panel beside the game, of the same world. <paramref name="place"/>: from a world
+    /// point to its place there.</summary>
+    public void DrawOnPanel(UiPainter p, Func<float, float, Vector2> place)
+    {
+        if (_marks.Count + _doors.Count == 0) return;
+        bool dark = Game.World.Map.IsDarkWorld;
+        int pixel = Math.Max(1, (int)MathF.Round(1.6f * p.S)), size = pixel * Icons.Size;
+        DrawDoors(p, (x, y) => place(x, y), pixel, null);
+        // how far the map is zoomed in, from a mark's room on it: aside as much as is needed, never further than at its smallest
+        float apart = (place(16, 0).X - place(0, 0).X) / pixel;
+        foreach (var mark in _marks.Where(m => m.Dark == dark).OrderByDescending(m => m.Locked))
+        {
+            var at = place(mark.At.X, mark.At.Y) + mark.Aside * pixel * (mark.Shared ? 1 : 1 / Math.Max(1, apart));
+            p.Pixels(Icons.Size, Icons.Size, Icons.Pixels(mark.Kind, mark.Locked), new Rectangle((int)MathF.Round(at.X - size / 2f), (int)MathF.Round(at.Y - size / 2f), size, size));
+        }
     }
 
     /// <summary>The window pixels of one of a mark's own pixels.</summary>
