@@ -49,6 +49,7 @@ public sealed class Tracker
     /// <param name="shuffled">The Randomizer's part: in a game file of its own its places count, not what Link holds.</param>
     internal List<Entry> Update(Save save, out bool changed, Shuffled shuffled)
     {
+        Swords(save);
         Save = save;
         changed = IsShuffled != shuffled.On || Silent != shuffled.Silent || !ReferenceEquals(Doors, shuffled.Doors);
         (IsShuffled, Doors, Off, Silent) = (shuffled.On, shuffled.Doors, shuffled.Off, shuffled.Silent);
@@ -76,6 +77,18 @@ public sealed class Tracker
         return Fresh(Spots.All.Select((s, i) => new Entry(
             taken != null ? Shuffled.PlaceOf(s.Id) ?? s.Name : s.Count == null ? s.Name : $"{s.Name}  {s.Count(save)}", s.Where, s.Tip, s.Place.Dark,
             taken != null ? Kind.Item : s.Kind, _states[i], _states[i] == State.Locked ? s.Need.Missing(save).ToList() : Array.Empty<string>())));
+    }
+
+    // What the swords say, put right before it is looked at.
+    private void Swords(Save save)
+    {
+        // while the smiths have it, the one he gave them still counts, so that nothing goes out of reach meanwhile
+        // (they take none better than the Master Sword)
+        if (save.SwordAtSmiths) save.Sword = _kept.Contains("up.mastersword") ? 2 : 1;
+        // no sword is ever traded for a lesser one: with a lesser one, the better were never had
+        // (up to 1.1.5 the tempered and the golden were ticked while the smiths had his sword)
+        if (save.Sword is 1 or 2) _kept.Remove("up.tempered");
+        if (save.Sword is >= 1 and <= 3) _kept.Remove("up.golden");
     }
 
     // The lines in place of the last ones; those that have just come in reach.

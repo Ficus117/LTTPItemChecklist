@@ -16,7 +16,7 @@ internal static class SaveReader
         return new Save
         {
             Sword = i[Equipment.Sword].OwnedLevel, Shield = i[Equipment.Shield].OwnedLevel, Armor = i[Equipment.Armor].OwnedLevel,
-            Gloves = i[Equipment.Gloves].Level,
+            SwordAtSmiths = i[Equipment.Sword].IsAtSmiths, Gloves = i[Equipment.Gloves].Level,
             Boots = i[Equipment.Boots].Has, Flippers = i[Equipment.Flippers].Has, Pearl = i[Equipment.MoonPearl].Has,
             Bow = i[ItemId.Bow].Level, Boomerang = i[ItemId.Boomerang].Level, Powder = i[ItemId.Mushroom].Level, Flute = i[ItemId.Flute].Level,
             Hookshot = i[ItemId.Hookshot].Has, FireRod = i[ItemId.FireRod].Has, IceRod = i[ItemId.IceRod].Has,
