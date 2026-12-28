@@ -13,7 +13,7 @@ public sealed class ItemMapChecklistMod : Mod
 {
     public override string Id => "ItemMapChecklist";
     public override string Name => "Item Map and Checklist";
-    public override Version Version => new(1, 1, 5);
+    public override Version Version => new(1, 1, 6);
     public override string Author => "Ficus117";
     public override string Description =>
         "Shows on the world map the hearts, items and upgrades you can reach now, and keeps a checklist of all 78.\n" +

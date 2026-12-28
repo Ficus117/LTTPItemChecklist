@@ -20,9 +20,9 @@ It only reads the game file; it never changes it.
 
 ## Install
 
-**[Download ItemMapChecklist-1.1.5.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.5.tfmod)**
+**[Download ItemMapChecklist-1.1.6.tfmod](https://github.com/Ficus117/LTTPItemChecklist/raw/main/download/ItemMapChecklist-1.1.6.tfmod)**
 
-In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.5.tfmod`, then **Install...** and
+In the Triforge launcher: **My mods** > **+ Add a .tfmod** > `ItemMapChecklist-1.1.6.tfmod`, then **Install...** and
 tick a profile.
 
 ## Settings (Options > Mods > Item Map and Checklist)

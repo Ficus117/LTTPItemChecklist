@@ -8,6 +8,7 @@ public class Save
 {
     // equipment, by level (0: none)
     public int Sword, Shield, Armor, Gloves;
+    public bool SwordAtSmiths;  // being tempered: Sword says nothing then (the game's number for it is above them all)
     public bool Boots, Flippers, Pearl;
 
     // Y items (those with levels as the game counts them)
